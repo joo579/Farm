@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Dofus Farm Tracker</title>
+
+  <!-- PWA Manifest -->
+  <link rel="manifest" href="data:application/json,{
+    &quot;name&quot;:&quot;Dofus Farm Tracker&quot;,
+    &quot;short_name&quot;:&quot;FarmTracker&quot;,
+    &quot;start_url&quot;:&quot;.&quot;,
+    &quot;display&quot;:&quot;standalone&quot;,
+    &quot;background_color&quot;:&quot;#101010&quot;,
+    &quot;theme_color&quot;:&quot;#00b894&quot;,
+    &quot;icons&quot;:[]
+  }">
+
+  <style>
+    body {
+      font-family: system-ui, sans-serif;
+      background: #101010;
+      color: #f5f5f5;
+      margin: 0;
+      padding: 1em;
+    }
+    h1, h2 { color: #00b894; }
+    input, select, button, textarea {
+      width: 100%;
+      padding: 8px;
+      margin: 4px 0;
+      border-radius: 6px;
+      border: none;
+    }
+    button {
+      background: #00b894;
+      color: white;
+      font-weight: bold;
+      cursor: pointer;
+    }
+    .session {
+      background: #1e1e1e;
+      padding: 10px;
+      border-radius: 6px;
+      margin-bottom: 10px;
+    }
+    canvas {
+      width: 100%;
+      background: #1e1e1e;
+      border-radius: 6px;
+      margin-top: 10px;
+    }
+  </style>
+</head>
+<body>
+  <h1>🐾 Dofus Farm Tracker</h1>
+
+  <section>
+    <h2>➕ Nouvelle session</h2>
+    <form id="farmForm">
+      <label>Zone</label>
+      <input id="zone" required>
+
+      <label>Activité / Métier</label>
+      <input id="activity" required>
+
+      <label>Durée (minutes)</label>
+      <input type="number" id="duration" required>
+
+      <label>Ressources obtenues</label>
+      <textarea id="resources" placeholder="Fer:220, Cuivre:150"></textarea>
+
+      <label>Notes</label>
+      <textarea id="notes"></textarea>
+
+      <button type="submit">Enregistrer</button>
+    </form>
+  </section>
+
+  <hr>
+
+  <section>
+    <h2>📊 Historique</h2>
+    <div id="sessions"></div>
+    <canvas id="chart" height="150"></canvas>
+  </section>
+
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script>
+    const form = document.getElementById('farmForm');
+    const sessionsDiv = document.getElementById('sessions');
+    const chartCanvas = document.getElementById('chart');
+
+    let sessions = JSON.parse(localStorage.getItem('sessions') || '[]');
+
+    function saveSessions() {
+      localStorage.setItem('sessions', JSON.stringify(sessions));
+      renderSessions();
+      updateChart();
+    }
+
+    function renderSessions() {
+      sessionsDiv.innerHTML = '';
+      sessions.forEach(s => {
+        const div = document.createElement('div');
+        div.className = 'session';
+        div.innerHTML = `
+          <strong>${new Date(s.date).toLocaleString()}</strong><br>
+          Zone: ${s.zone} | Activité: ${s.activity}<br>
+          Durée: ${s.duration} min<br>
+          Ressources: ${s.resources}<br>
+          Notes: ${s.notes || '-'}
+        `;
+        sessionsDiv.appendChild(div);
+      });
+    }
+
+    form.addEventListener('submit', e => {
+      e.preventDefault();
+      const session = {
+        id: Date.now(),
+        date: new Date(),
+        zone: zone.value,
+        activity: activity.value,
+        duration: Number(duration.value),
+        resources: resources.value,
+        notes: notes.value
+      };
+      sessions.push(session);
+      saveSessions();
+      form.reset();
+    });
+
+    // === Graphique ===
+    let chart;
+    function updateChart() {
+      const labels = sessions.map(s => new Date(s.date).toLocaleDateString());
+      const data = sessions.map(s => s.duration);
+      if (chart) chart.destroy();
+      chart = new Chart(chartCanvas, {
+        type: 'bar',
+        data: {
+          labels,
+          datasets: [{
+            label: 'Temps de farm (min)',
+            data,
+            borderWidth: 1
+          }]
+        },
+        options: {
+          scales: { y: { beginAtZero: true } }
+        }
+      });
+    }
+
+    renderSessions();
+    updateChart();
+
+    // === Service Worker PWA ===
+    if ('serviceWorker' in navigator) {
+      const sw = `
+        self.addEventListener('install', e => {
+          e.waitUntil(caches.open('farm-cache').then(c => c.addAll(['./'])));
+        });
+        self.addEventListener('fetch', e => {
+          e.respondWith(caches.match(e.request).then(r => r || fetch(e.request)));
+        });
+      `;
+      const blob = new Blob([sw], { type: 'application/javascript' });
+      const swUrl = URL.createObjectURL(blob);
+      navigator.serviceWorker.register(swUrl);
+    }
+  </script>
+</body>
+</html>
